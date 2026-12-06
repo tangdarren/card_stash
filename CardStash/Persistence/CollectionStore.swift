@@ -75,6 +75,22 @@ final class CollectionStore {
         return id
     }
 
+    /// Removes the cards at these positions, then deletes their photo files.
+    func delete(at offsets: IndexSet) throws {
+        let snapshot = cards
+        let removed = offsets.map { cards[$0] }
+        cards.remove(atOffsets: offsets)
+        do {
+            try persist()
+        } catch {
+            cards = snapshot
+            throw StoreError.encodeFailed
+        }
+        for card in removed {
+            cleanupFiles(imageFilename: card.imageFilename, thumbnailFilename: card.thumbnailFilename)
+        }
+    }
+
     private func load() {
         guard FileManager.default.fileExists(atPath: indexURL.path) else { return }
         do {

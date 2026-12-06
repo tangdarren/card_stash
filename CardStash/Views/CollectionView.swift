@@ -4,6 +4,7 @@ struct CollectionView: View {
     @Environment(CollectionStore.self) private var store
     @State private var showingAdd = false
     @State private var pendingScrollID: UUID?
+    @State private var deleteError: String?
 
     var body: some View {
         NavigationStack {
@@ -35,7 +36,23 @@ struct CollectionView: View {
                     CardDetailView(card: card)
                 }
             }
+            .alert("Couldn't delete card", isPresented: deleteErrorIsPresented) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deleteError ?? "")
+            }
         }
+    }
+
+    private var deleteErrorIsPresented: Binding<Bool> {
+        Binding(
+            get: { deleteError != nil },
+            set: { isPresented in
+                if !isPresented {
+                    deleteError = nil
+                }
+            }
+        )
     }
 
     private var emptyState: some View {
@@ -53,11 +70,14 @@ struct CollectionView: View {
 
     private var cardList: some View {
         ScrollViewReader { proxy in
-            List(store.cards) { card in
-                NavigationLink(value: card.id) {
-                    CardRow(card: card, files: store.files)
+            List {
+                ForEach(store.cards) { card in
+                    NavigationLink(value: card.id) {
+                        CardRow(card: card, files: store.files)
+                    }
+                    .id(card.id)
                 }
-                .id(card.id)
+                .onDelete(perform: deleteCards)
             }
             .listStyle(.plain)
             .onChange(of: pendingScrollID) { _, id in
@@ -69,6 +89,14 @@ struct CollectionView: View {
                     pendingScrollID = nil
                 }
             }
+        }
+    }
+
+    private func deleteCards(at offsets: IndexSet) {
+        do {
+            try store.delete(at: offsets)
+        } catch {
+            deleteError = error.localizedDescription
         }
     }
 }
