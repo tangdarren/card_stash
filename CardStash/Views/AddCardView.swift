@@ -137,7 +137,7 @@ struct AddCardView: View {
     }
 }
 
-private struct PickedPhoto: Transferable {
+struct PickedPhoto: Transferable {
     let data: Data
 
     static var transferRepresentation: some TransferRepresentation {
@@ -147,7 +147,7 @@ private struct PickedPhoto: Transferable {
     }
 }
 
-private struct PhotoPreview: View {
+struct PhotoPreview: View {
     let image: UIImage
 
     var body: some View {

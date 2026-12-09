@@ -34,23 +34,9 @@ final class CollectionStore {
         var thumbnailFilename: String?
 
         if let photoData {
-            guard let image = UIImage(data: photoData) else {
-                throw StoreError.unreadablePhoto
-            }
-            let fullName = "\(id.uuidString).photo"
-            let thumbName = "\(id.uuidString).jpg"
-            do {
-                try photoData.write(to: files.url(.full, fullName), options: .atomic)
-                guard let thumbnail = ImageEncoding.thumbnailJPEG(from: image, maxPixel: 360) else {
-                    throw StoreError.encodeFailed
-                }
-                try thumbnail.write(to: files.url(.thumbnail, thumbName), options: .atomic)
-                imageFilename = fullName
-                thumbnailFilename = thumbName
-            } catch {
-                cleanupFiles(imageFilename: fullName, thumbnailFilename: thumbName)
-                throw StoreError.encodeFailed
-            }
+            let written = try writePhoto(photoData)
+            imageFilename = written.imageFilename
+            thumbnailFilename = written.thumbnailFilename
         }
 
         let card = StoredCard(
@@ -73,6 +59,47 @@ final class CollectionStore {
             throw StoreError.encodeFailed
         }
         return id
+    }
+
+    /// Updates the saved card. Pass `photoData` only when the photo should be replaced.
+    func update(
+        id: UUID,
+        name: String,
+        setName: String,
+        collectorNumber: String,
+        quantity: Int,
+        photoData: Data?
+    ) throws {
+        guard let index = cards.firstIndex(where: { $0.id == id }) else {
+            throw StoreError.missingCard
+        }
+        let existing = cards[index]
+        var updated = existing
+        updated.name = name
+        updated.setName = setName
+        updated.collectorNumber = collectorNumber
+        updated.quantity = quantity
+
+        let written = try photoData.map(writePhoto)
+        if let written {
+            updated.imageFilename = written.imageFilename
+            updated.thumbnailFilename = written.thumbnailFilename
+        }
+
+        let snapshot = cards
+        cards[index] = updated
+        do {
+            try persist()
+        } catch {
+            cards = snapshot
+            if let written {
+                cleanupFiles(imageFilename: written.imageFilename, thumbnailFilename: written.thumbnailFilename)
+            }
+            throw StoreError.encodeFailed
+        }
+        if written != nil {
+            cleanupFiles(imageFilename: existing.imageFilename, thumbnailFilename: existing.thumbnailFilename)
+        }
     }
 
     /// Removes the cards at these positions, then deletes their photo files.
@@ -112,6 +139,28 @@ final class CollectionStore {
         try data.write(to: indexURL, options: .atomic)
     }
 
+    private func writePhoto(_ photoData: Data) throws -> (imageFilename: String, thumbnailFilename: String) {
+        guard let image = UIImage(data: photoData) else {
+            throw StoreError.unreadablePhoto
+        }
+        let fullName = "\(UUID().uuidString).photo"
+        let thumbName = "\(UUID().uuidString).jpg"
+        do {
+            try photoData.write(to: files.url(.full, fullName), options: .atomic)
+            guard let thumbnail = ImageEncoding.thumbnailJPEG(from: image, maxPixel: 360) else {
+                throw StoreError.encodeFailed
+            }
+            try thumbnail.write(to: files.url(.thumbnail, thumbName), options: .atomic)
+        } catch {
+            cleanupFiles(imageFilename: fullName, thumbnailFilename: thumbName)
+            if let storeError = error as? StoreError {
+                throw storeError
+            }
+            throw StoreError.encodeFailed
+        }
+        return (fullName, thumbName)
+    }
+
     private func cleanupFiles(imageFilename: String?, thumbnailFilename: String?) {
         let fileManager = FileManager.default
         if let imageFilename {
@@ -126,6 +175,7 @@ final class CollectionStore {
 enum StoreError: LocalizedError {
     case unreadablePhoto
     case encodeFailed
+    case missingCard
 
     var errorDescription: String? {
         switch self {
@@ -133,6 +183,8 @@ enum StoreError: LocalizedError {
             "That photo couldn't be read. Choose a different one."
         case .encodeFailed:
             "The card couldn't be saved."
+        case .missingCard:
+            "That card is no longer in your collection."
         }
     }
 }

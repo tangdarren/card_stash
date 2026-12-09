@@ -32,9 +32,7 @@ struct CollectionView: View {
                 }
             }
             .navigationDestination(for: UUID.self) { id in
-                if let card = store.cards.first(where: { $0.id == id }) {
-                    CardDetailView(card: card)
-                }
+                CardDetailView(cardID: id)
             }
             .alert("Couldn't delete card", isPresented: deleteErrorIsPresented) {
                 Button("OK", role: .cancel) {}

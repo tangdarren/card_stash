@@ -3,20 +3,27 @@ import SwiftUI
 struct CardDetailView: View {
     @Environment(CollectionStore.self) private var store
 
-    let card: StoredCard
+    let cardID: UUID
 
     @State private var image: UIImage?
     @State private var isShowingFullPhoto = false
+    @State private var isShowingEdit = false
+
+    private var card: StoredCard? {
+        store.cards.first { $0.id == cardID }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             stage
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            details
-                .padding(.horizontal, 24)
-                .padding(.top, 4)
-                .padding(.bottom, 12)
+            if let card {
+                details(for: card)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 4)
+                    .padding(.bottom, 12)
+            }
         }
         .background(Color.stashCharcoal.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
@@ -24,13 +31,26 @@ struct CardDetailView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .tint(.white)
-        .task(id: card.imageFilename) {
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Edit") {
+                    isShowingEdit = true
+                }
+                .disabled(card == nil)
+            }
+        }
+        .task(id: card?.imageFilename) {
             // Full-resolution file, never the list thumbnail.
-            image = await store.files.loadImage(filename: card.imageFilename, kind: .full)
+            image = await store.files.loadImage(filename: card?.imageFilename, kind: .full)
         }
         .fullScreenCover(isPresented: $isShowingFullPhoto) {
             if let image {
                 FullScreenPhotoView(image: image)
+            }
+        }
+        .sheet(isPresented: $isShowingEdit) {
+            if let card {
+                EditCardView(card: card)
             }
         }
     }
@@ -44,9 +64,9 @@ struct CardDetailView: View {
                     isShowingFullPhoto = true
                 }
                 .accessibilityAddTraits(.isButton)
-                .accessibilityLabel("Photo of \(card.name)")
+                .accessibilityLabel("Photo of \(card?.name ?? "card")")
                 .accessibilityHint("Shows the photo full screen")
-        } else if card.imageFilename == nil {
+        } else if card?.imageFilename == nil {
             Text("No photo")
                 .font(.body)
                 .foregroundStyle(Color.white.opacity(0.45))
@@ -56,7 +76,7 @@ struct CardDetailView: View {
         }
     }
 
-    private var details: some View {
+    private func details(for card: StoredCard) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(card.name)
                 .font(.title2.weight(.semibold))
