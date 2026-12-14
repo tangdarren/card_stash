@@ -110,8 +110,11 @@ struct EditCardView: View {
                 errorMessage = StoreError.unreadablePhoto.localizedDescription
                 return
             }
+            guard !Task.isCancelled else { return }
             replacementPhoto = picked.data
             preview = image
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = StoreError.unreadablePhoto.localizedDescription
         }

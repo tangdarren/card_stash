@@ -108,8 +108,11 @@ struct AddCardView: View {
                 errorMessage = StoreError.unreadablePhoto.localizedDescription
                 return
             }
+            guard !Task.isCancelled else { return }
             imageData = picked.data
             preview = image
+        } catch is CancellationError {
+            return
         } catch {
             imageData = nil
             preview = nil
