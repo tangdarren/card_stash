@@ -74,7 +74,11 @@ struct EditCardView: View {
                 }
             }
             .task {
-                preview = await store.files.loadImage(filename: card.imageFilename, kind: .full)
+                let existing = await store.files.loadImage(filename: card.imageFilename, kind: .full)
+                // A replacement picked while this load was in flight should stay on screen.
+                if replacementPhoto == nil {
+                    preview = existing
+                }
             }
             .task(id: pickerItem) {
                 await loadReplacementPhoto()
